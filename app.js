@@ -145,14 +145,15 @@ async function attendance(){const admin=state.profile.app_role==='admin';if(admi
 const attendanceUnfiltered=attendance;
 attendance=async function(){
   await attendanceUnfiltered();
-  const selected=state.attendanceMonth||todayLocal().slice(0,7),head=$('#view .section-head');
+  const selected=state.attendanceMonth||todayLocal().slice(0,7),head=$('#view .section-head'),admin=state.profile.app_role==='admin';
   if(!head)return;
   const ruleNotice=[...document.querySelectorAll('#view .notice')].find(x=>x.textContent.includes('permanencias de'));
   if(ruleNotice)ruleNotice.textContent='Hasta 5 minutos de tolerancia en el ingreso. De 1 a 15 minutos después de la salida: margen sin incidencia. Desde 16 minutos: permanencia sujeta a revisión y aprobación.';
-  head.insertAdjacentHTML('beforeend',`<div class="actions export-actions"><label class="month-filter">Mes visible <input type="month" value="${selected}" onchange="applyAttendanceMonthFilter(this.value)"></label>${state.profile.app_role==='admin'?'<button onclick="exportAttendanceExcel()">Exportar Excel</button>':''}</div>`);
-  $('#view .table-wrap').insertAdjacentHTML('afterend','<p id="attendance-empty" class="empty hidden">No hay registros de asistencia en este mes.</p>');
-  applyAttendanceMonthFilter(selected);
-  if(state.profile.app_role==='admin')await addIncompleteActions();
+  const workerOptions=admin?`<label class="attendance-worker-filter">Trabajador <select onchange="applyAttendanceWorkerFilter(this.value)"><option value="">Todos los trabajadores</option>${state.workers.map(worker=>`<option value="${esc(worker.full_name)}" ${state.attendanceWorker===worker.full_name?'selected':''}>${esc(worker.full_name)}</option>`).join('')}</select></label>`:'';
+  head.insertAdjacentHTML('beforeend',`<div class="actions export-actions attendance-filters"><label class="month-filter">Mes visible <input type="month" value="${selected}" onchange="applyAttendanceMonthFilter(this.value)"></label>${workerOptions}${admin?'<button onclick="exportAttendanceExcel()">Exportar Excel</button>':''}</div>`);
+  $('#view .table-wrap').insertAdjacentHTML('afterend','<p id="attendance-empty" class="empty hidden">No hay registros para los filtros seleccionados.</p>');
+  applyAttendanceFilters();
+  if(admin)await addIncompleteActions();
 };
 
 async function reports(){
@@ -179,12 +180,15 @@ async function renderImportSummaries(showEmpty=false){
   section.innerHTML=`<div class="panel-title"><div><em>HISTORIAL DE ACTUALIZACIONES</em><h2>Resumen de cada carga por trabajador</h2><p>Cada archivo cargado conserva su propia fotografía de resultados, aunque actualices varias veces el mismo periodo.</p></div></div>${data.filter(x=>Array.isArray(x.summary)&&x.summary.length).map((imp,index)=>`<details class="card" ${index===0?'open':''}><summary><b>${date(imp.period_start)} al ${date(imp.period_end)}</b><small>${esc(imp.file_name)} · ${new Date(imp.uploaded_at).toLocaleString('es-PE')}</small></summary><div class="table-wrap"><table><thead><tr><th>Trabajador</th><th>Faltas</th><th>Incompletas</th><th>Tardanza</th><th>Salida anticipada</th><th>Permanencia</th><th>Extra aprobada</th><th>Descuento estimado</th><th>Pendientes</th></tr></thead><tbody>${imp.summary.map(s=>`<tr><td><b>${esc(s.worker_name)}</b></td><td>${s.absences}</td><td>${s.incomplete_marks}</td><td>${s.late_minutes} min</td><td>${s.early_leave_minutes} min</td><td>${s.overtime_detected_minutes} min</td><td>${s.overtime_approved_minutes} min</td><td>${money(s.attendance_discount)}</td><td>${s.pending_incidents}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}`;
   $('#view').appendChild(section);
 }
-function applyAttendanceMonthFilter(value){
-  state.attendanceMonth=value;
+function applyAttendanceMonthFilter(value){state.attendanceMonth=value;applyAttendanceFilters()}
+function applyAttendanceWorkerFilter(value){state.attendanceWorker=value;applyAttendanceFilters()}
+function applyAttendanceFilters(){
+  const month=state.attendanceMonth||todayLocal().slice(0,7),worker=String(state.attendanceWorker||'').trim().replace(/\s+/g,' ');
   let visible=0;
   document.querySelectorAll('#view .table-wrap tbody tr').forEach(row=>{
-    const parts=(row.cells[0]?.textContent||'').trim().split('/'),rowMonth=parts.length===3?`${parts[2]}-${String(parts[1]).padStart(2,'0')}`:'';
-    const show=rowMonth===value;row.classList.toggle('hidden',!show);if(show)visible++;
+    const parts=(row.cells[0]?.textContent||'').trim().split('/'),rowMonth=parts.length===3?`${parts[2]}-${String(parts[1]).padStart(2,'0')}`:'',rowWorker=(row.cells[1]?.textContent||'').trim().replace(/\s+/g,' ');
+    const show=rowMonth===month&&(!worker||rowWorker===worker);
+    row.classList.toggle('hidden',!show);if(show)visible++;
   });
   $('#attendance-empty')?.classList.toggle('hidden',visible>0);
 }
