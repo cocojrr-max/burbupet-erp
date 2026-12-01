@@ -105,3 +105,12 @@
   .attendance-filters label,.attendance-filters button{width:100%;min-width:0}
   .attendance-filters select,.attendance-filters input{width:100%}
 }
+
+
+/* Desplazamiento vertical en escritorio y PWA */
+@media(min-width:721px){
+  html,body{min-height:100%;height:auto;overflow-x:hidden;overflow-y:auto!important}
+  body,.app,.app main{height:auto!important;min-height:100vh;overflow-y:visible!important}
+  .app{align-items:start}
+  .app aside{overflow-y:auto}
+}
